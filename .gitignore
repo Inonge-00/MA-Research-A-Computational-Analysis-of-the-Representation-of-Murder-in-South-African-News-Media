@@ -1,0 +1,7 @@
+*.xlsx
+*.xls
+*.csv
+*.html
+.Rhistory
+.RData
+.Rproj.user/

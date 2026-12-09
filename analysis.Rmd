@@ -1,0 +1,2342 @@
+---
+title: "Three Months of Murder: A Computational Analysis of the Representation of Murder in South African News Media"
+author: |
+  Inonge Sepo Lupinda
+  University of Witwatersrand.
+  Supervised by Dr Nechama Brodie and Dr Biandri Joubert,
+  2025.
+output:
+  html_document: default
+  pdf_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(dplyr)
+library(ggplot2)
+library(readxl)
+library(knitr)
+library(tidyr)
+library(broom)
+library(lubridate)
+library(tidytext)
+library(readxl)
+library(lubridate)
+library(dplyr)
+library(tidytext)
+library(caret)
+library(tidyr)
+library(tidyverse) 
+library(broom)
+library(ggplot2)
+library(scales)
+library(kableExtra)
+library(gridExtra)
+library(stargazer)
+library(topicmodels)
+library(car)
+library(viridis)
+library(DT)
+library(htmltools)
+library(corrplot)
+```
+
+
+Setup
+
+```{r echo=FALSE, warning=FALSE}
+news_data <- read_excel("news_database.xlsx")
+
+saps_stats <- read_excel("SAPS_statistics.xlsx")
+
+news_unique_data <- read_excel("news_database_unique_incidents.xlsx")
+
+
+news_data <- news_data %>%
+  mutate(
+    date_of_incident = as.Date(as.numeric(date_of_incident), origin = "1899-12-30"),
+    date_of_report = as.Date(date_of_report)  
+  )
+
+```
+
+
+### 1. What are the most common types of modes of murder by perpetrators reported in the news dataset, and other general statistics from the data?
+### This analysis determines the most common types of murder reported in the dataset, and discusses other general descriptive statistics.
+1.1. Murder Mode Frequencies
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+# Counting the frequency of each murder mode in the news_unique_data dataset.
+# To see how often each type of murder mode appears.
+murder_type_counts <- news_unique_data %>%
+    count(murder_mode, name = "Frequency") %>%
+    arrange(desc(Frequency))
+
+murder_type_counts <- murder_type_counts %>%
+  mutate(Percentage = (Frequency / sum(Frequency)) * 100)
+```
+
+
+1.2. Figure 1: The Distribution of Murder Modes
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Creating a bar plot to visualize the distribution of murder modes.
+# Reordering the x-axis based on frequency (highest first) and coloring the bars by murder_mode.
+ggplot(murder_type_counts, aes(x = reorder(murder_mode, -Frequency), y = Frequency, fill = murder_mode)) +
+  geom_bar(stat = "identity") +
+  geom_text(aes(label = paste0(Frequency, " (", round(Percentage, 1), "%)")), 
+            vjust = -0.5, size = 1.5, family = "Times New Roman") +  
+  labs(
+    title = "Figure 1: The Distribution of Murder Modes",
+    x = "Murder Mode",
+    y = "Frequency",
+    fill = "Murder Mode",
+    caption = "Source: I. Lupinda - News Database (Jan-Mar 2023)"
+  ) +
+  theme_minimal() +
+  theme(
+    text = element_text(family = "Times New Roman"),  
+    axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1, family = "Times New Roman"),
+    axis.text.y = element_text(family = "Times New Roman"),
+    axis.title.x = element_text(family = "Times New Roman"),
+    axis.title.y = element_text(family = "Times New Roman"),
+    plot.title = element_text(family = "Times New Roman", face = "bold"), 
+    plot.caption = element_text(hjust = 0, family = "Times New Roman"),  
+    panel.grid.major = element_blank(), 
+    panel.grid.minor = element_blank()   
+  ) +
+  scale_fill_viridis_d(option = "E") 
+
+```
+
+
+1.3. Newspaper Counts
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Calculating the unique counts for each column in news_unique_data.
+# I used this to assess the diversity of values across different variables in the dataset.
+unique_counts <- as.data.frame(sapply(news_unique_data, function(x) length(unique(x))))
+
+# Generating a frequency table of how many times each newspaper reported a homicide.
+# The table() function is used here to count occurrences per newspaper.
+newspaper_counts <- as.data.frame(table(news_unique_data$newspaper))
+colnames(newspaper_counts) <- c("Newspaper", "Frequency")
+
+# I applied styling options and a scroll box to enhance the presentation of this data when Knitting.
+kable(newspaper_counts, "html", caption = "Frequency of Newspaper Reporting on Homicides") %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"), full_width = F, font_size = 12) %>%
+  column_spec(1, bold = TRUE, width = "200px") %>%  
+  column_spec(2, width = "100px") %>%
+  scroll_box(width = "100%", height = "500px")
+
+```
+
+
+-------------------------------------------------------------------------
+
+
+### 2. What is the most common age of homicide victims? What is the age distribution?
+#### This analysis identifies the most common ages of homicide victims, highlighting age groups frequently affected by homicide.
+2.1. Age Summary Statistics
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Filtering out 'unspecified' ages and converting the age variable to numeric.
+# I did this to make sure that the age variable is in a proper format for numerical analysis.
+age_data <- news_unique_data %>%
+    filter(age != "unspecified") %>%
+    mutate(age = as.numeric(age))
+
+# Computing summary statistics for the age variable.
+# This block calculates the minimum, maximum, mean, median, and mode (most frequent age) of homicide victims.
+age_summary <- age_data %>%
+    summarise(
+        Min = min(age, na.rm = TRUE),
+        Max = max(age, na.rm = TRUE),
+        Mean = mean(age, na.rm = TRUE),
+        Median = median(age, na.rm = TRUE),
+        Mode = as.numeric(names(sort(table(age), decreasing = TRUE)[1]))
+    )
+
+```
+
+2.2. Figure 2: The Age Distribution of Murder Victims
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Generating a histogram with a density overlay to visualize the age distribution of homicide victims.
+ggplot(age_data, aes(x = age)) +
+  geom_histogram(binwidth = 5, 
+                 fill = viridis::viridis(1, option = "E"), 
+                 color = "black", alpha = 0.7) +
+  labs(
+    title = "Figure 2: The Age Distribution of Murder Victims",
+    x = "Age",
+    y = "Number of Victims",
+    caption = "Source: I. Lupinda - News Database (Jan–Mar 2023)"
+  ) +
+  theme_minimal() +
+  theme(
+    text = element_text(family = "Times New Roman"),  
+    plot.title = element_text(hjust = 0.5, size = 12),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 12),
+    plot.caption = element_text(hjust = 0, size = 10),
+    plot.background = element_rect(fill = "white", colour = "white"), 
+    axis.line = element_line(colour = "black"),  
+    panel.grid = element_blank()
+  )
+```
+
+
+-------------------------------------------------------------------------
+
+
+
+### 3. What is the Most Common Gender of Homicide Victims?
+#### This analysis identifies the most common gender of homicide victims, highlighting gender-based patterns in reported homicide cases.
+3.1. Calculating Gender Frequencies
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Counting frequencies for each gender in the dataset.
+# I aggregated the data to count how many homicide victims belong to each gender category,
+# then arranged the results in descending order based on frequency.
+gender_counts <- news_unique_data %>%
+    count(gender, name = "Frequency") %>%
+    arrange(desc(Frequency))
+
+kable(gender_counts, format = "html", booktabs = TRUE, caption = "Count of Homicide Victims by Gender") %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed"),
+    font_size = 12,
+    position = "center",
+    full_width = FALSE
+  ) %>%
+  column_spec(1, bold = TRUE) %>%  
+  column_spec(2, width = "5em", color = "black") 
+```
+
+
+3.2. Figure 3: The Proportion of Murder Victims by Gender
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Creating a pie chart to visualize the proportion of murder victims by gender.
+# I used ggplot to create a bar chart first, then transformed it into a pie chart using coord_polar.
+# The chart includes labels that display both the count and the percentage of each gender
+# Calculating the total frequency for percentage calculations
+total <- sum(gender_counts$Frequency)
+# Creating a named vector of labels combining the gender, its frequency, and percentage.
+freq_labels <- with(gender_counts, paste0(gender, " (", Frequency, ", ", round(Frequency / total * 100, 1), "%)"))
+names(freq_labels) <- gender_counts$gender
+
+
+ggplot(gender_counts, aes(x = "", y = Frequency, fill = gender)) +
+  geom_bar(stat = "identity", width = 1, color = "white") +
+  coord_polar("y") +  
+  scale_fill_viridis_d(
+    option = "E",
+    name = "Gender",
+    labels = freq_labels
+  ) +
+  labs(
+    title = "Figure 3: The Proportion of Murder Victims by Gender",
+    caption = "Source: I. Lupinda - News Database (Jan-Mar 2023)"
+  ) +
+  theme_void() +
+  theme(
+    text = element_text(family = "Times New Roman"),
+    plot.title = element_text(hjust = 0.5, size = 12, face = "bold"),
+    plot.caption = element_text(hjust = 0, size = 10)
+  )
+
+
+```
+
+
+-------------------------------------------------------------------------
+
+### 4. What is the Most Common Race of Homicide Victims?
+#### This analysis identifies the most common race of homicide victims and highlights racial patterns in reported homicide cases.
+4.1. Calculating Race Frequencies
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Counting frequencies for each race in the dataset.
+# I did this to determine the distribution of homicide victims by race.
+race_counts <- news_unique_data %>%
+    count(race, name = "Frequency") %>%
+    arrange(desc(Frequency))
+
+# Identifying the most common race of homicide victims.
+# This helps to quickly see which racial group has the highest frequency.
+most_common_race <- race_counts %>%
+    filter(Frequency == max(Frequency))
+
+# Calculating the percentage that each race represents.
+# This adds context to the raw frequencies by showing the relative proportions.
+race_counts <- race_counts %>%
+  mutate(Percentage = round(Frequency / sum(Frequency) * 100, 1))
+
+```
+
+
+4.2. Figure 4: The Distribution of Murder Victims by Race
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Calculating the distribution of homicide victims by race using a bar chart.
+# I reordered the races by frequency and added labels showing both the count and percentage.
+ggplot(race_counts, aes(x = reorder(race, -Frequency), y = Frequency, fill = race)) +
+  geom_bar(stat = "identity") +  
+  geom_text(aes(label = paste0(Frequency, " (", round(Frequency / sum(Frequency) * 100, 1), "%)")), 
+            vjust = -0.5, color = "black", size = 2.5, family = "Times New Roman") +  
+  labs(
+    title = "Figure 4: The Distribution of Murder Victims by Race",
+    x = "Race",
+    y = "Count",
+    fill = "Race",  
+    caption = "Source: I. Lupinda - News Database (Jan-Mar 2023)"
+  ) +
+  theme_minimal() +
+  theme(
+    text = element_text(family = "Times New Roman"),  
+    axis.text.x = element_text(angle = 45, hjust = 1, family = "Times New Roman"),
+    axis.text.y = element_text(family = "Times New Roman"),
+    axis.title.x = element_text(family = "Times New Roman"),
+    axis.title.y = element_text(family = "Times New Roman"),
+    legend.title = element_text(family = "Times New Roman", face = "bold"),  
+    legend.text = element_text(family = "Times New Roman"),
+    plot.title = element_text(family = "Times New Roman", face = "bold"),  
+    plot.caption = element_text(hjust = 0, family = "Times New Roman"),  
+    panel.grid = element_blank()  
+  ) +
+  scale_fill_viridis_d(option = "E")
+```
+
+
+
+------------------------------------------------------------------------
+
+
+### 5. How do the most common murder modes differ between male, female, and all homicide victims?
+#### This analysis aims to compare the most common murder modes among male, female, and all victims to identify potential gender-based patterns in homicide reporting. A combined table and comparative bar plot will be used to provide a side-by-side comparison, highlighting any differences or similarities in murder modes across these groups.
+5.1. Calculating Murder Mode Frequencies for All, Female, and Male Victims
+
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# I started by filtering out records where the murder_mode was "unspecified" 
+# and then counting the frequency of each murder mode for all victims.
+murder_mode_all <- news_unique_data %>%
+    filter(murder_mode != "unspecified") %>%
+    count(murder_mode, name = "All Victims") %>%
+    arrange(desc('All Victims'))
+
+# Next, I filtered the data to include only female victims (excluding "unspecified" murder_mode),
+# counted the frequency for each murder mode, and arranged them in descending order.
+murder_mode_female <- news_unique_data %>%
+    filter(gender == "female" & murder_mode != "unspecified") %>%
+    count(murder_mode, name = "Female Victims") %>%
+    arrange(desc('Female Victims'))
+
+# I filtered the data for male victims (excluding "unspecified" murder_mode),
+# counted the frequency for each murder mode, and arranged the results in descending order.
+murder_mode_male <- news_unique_data %>%
+    filter(gender == "male" & murder_mode != "unspecified") %>%
+    count(murder_mode, name = "Male Victims") %>%
+    arrange(desc('Male Victims'))
+
+# I then merged the three datasets (all victims, female victims, and male victims) using full joins,
+# so that each murder mode has a corresponding count for each victim group.
+# I also replaced any missing values with 0 to ensure a complete dataset.
+murder_mode_combined <- full_join(murder_mode_all, murder_mode_female, by = "murder_mode") %>%
+                        full_join(murder_mode_male, by = "murder_mode") %>%
+                        replace_na(list(`All Victims` = 0, `Female Victims` = 0, `Male Victims` = 0))  # Fill missing values with 0
+
+# To prepare the data for plotting, I converted the wide format into a long format using pivot_longer.
+# This structure is more suitable for ggplot, as it allows me to map the victim group to a fill aesthetic.
+murder_mode_long <- murder_mode_combined %>%
+    pivot_longer(cols = c("All Victims", "Female Victims", "Male Victims"),
+                 names_to = "Victim Group", values_to = "Frequency")
+
+```
+
+5.2. Figure 5: Comparison of Murder Modes for Male, Female and all Victims
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Finally, I created a grouped bar chart to compare murder modes across victim groups.
+# I reordered the murder_mode variable by frequency, set the bars side-by-side (dodge),
+# and added text labels to show the frequency on each bar.
+ggplot(murder_mode_long, aes(x = reorder(murder_mode, -Frequency), y = Frequency, fill = `Victim Group`)) +
+  geom_bar(stat = "identity", position = "dodge") +  
+  geom_text(aes(label = Frequency), 
+            position = position_dodge(width = 0.9),  
+            vjust = -0.3, size = 2, family = "Times New Roman") + 
+  scale_fill_viridis_d(option = "E") +  
+  labs(
+    title = "Figure 5: Comparison of Murder Modes for Male, Female and all Victims",
+    x = "Murder Mode",
+    y = "Frequency",
+    fill = "Victim Group",  
+    caption = "Source: I. Lupinda - News Database (Jan-Mar 2023)"
+  ) +
+  theme_minimal() +
+  theme(
+    text = element_text(family = "Times New Roman"),  
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 10, family = "Times New Roman"), 
+    axis.text.y = element_text(size = 10, family = "Times New Roman"),
+    axis.title.x = element_text(size = 10, family = "Times New Roman"),
+    axis.title.y = element_text(size = 10, family = "Times New Roman"),
+    legend.title = element_text(family = "Times New Roman", face = "bold"),
+    legend.text = element_text(family = "Times New Roman"),
+    plot.title = element_text(family = "Times New Roman", face = "bold", size = 10, hjust = 0.5),  
+    plot.caption = element_text(hjust = 0, family = "Times New Roman"),  
+    panel.grid = element_blank()  
+  )
+
+
+```
+
+-------------------------------------------------------------------------
+
+
+### 6. Murder Mode Distribution by Gender
+#### This analysis compares murder modes across genders, highlighting common methods for both female and male victims
+6.1. Calculating Murder Mode by Gender
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Counting frequencies of each murder mode by gender, excluding "unspecified".
+# I filtered the dataset to include only records where gender is either "female" or "male"
+# and the murder mode is not "unspecified", then counted the occurrences for each combination.
+murder_mode_gender_counts <- news_unique_data %>%
+    filter(gender %in% c("female", "male") & murder_mode != "unspecified") %>%
+    count(gender, murder_mode, name = "Frequency")
+
+
+```
+
+
+-------------------------------------------------------------------------
+
+### 7. Murder Mode Distribution by Race
+#### This analysis compares murder modes across racial groups, highlighting the common methods for each group.
+7.1. Calculating Race Frequencies
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Counting frequencies of each murder mode by race, excluding "unspecified" values.
+# I filtered out records where either race or murder_mode is "unspecified" to focus on valid data,
+# and then counted the occurrences for each combination of race and murder mode.
+murder_mode_race_counts <- news_unique_data %>%
+    filter(race != "unspecified" & murder_mode != "unspecified") %>%
+    count(race, murder_mode, name = "Frequency")
+
+```
+
+7.2. Figure 6: Murder Mode Distribution by Race
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Creating a bar plot to visualize the distribution of murder modes by race.
+# I reordered the murder_mode variable based on frequency (highest first) for clarity,
+# set the bars to be dodged (side-by-side) to compare across races, and used facet_wrap to create separate panels for each race.
+ggplot(murder_mode_race_counts, aes(x = reorder(murder_mode, -Frequency), y = Frequency, fill = race)) +
+  geom_bar(stat = "identity", position = "dodge", width = 0.7) +  
+  facet_wrap(~ race, scales = "free_y") +  
+  scale_fill_viridis_d(option = "E") +  
+  labs(
+    title = "Figure 6: Murder Mode Distribution by Race",
+    subtitle = "Excluding 'Unspecified' Murder Modes",
+    x = "Murder Mode",
+    y = "Count",
+    fill = "Race",
+    caption = "Source: I. Lupinda - News Database (Jan-Mar 2023)"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, family = "Times New Roman"),  
+    plot.title = element_text(hjust = 0.5, size = 12, family = "Times New Roman"),
+    plot.subtitle = element_text(size = 12, color = "grey60", family = "Times New Roman"),
+    legend.position = "top",
+    legend.title = element_text(size = 12, family = "Times New Roman"),
+    legend.text = element_text(family = "Times New Roman"),
+    plot.caption = element_text(hjust = 0, family = "Times New Roman"),  
+    panel.grid = element_blank()  
+  )
+
+```
+
+
+-------------------------------------------------------------------------
+
+### 8. Who Were the Top 6 Most Reported Victims During the 3-Month Period?
+#### This analysis identifies the top 6 most reported victims, highlighting potential media bias in coverage.
+8.1. Calculating Top 6 Victims reported
+
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Setting the start and end dates for the analysis period (Jan 1st - March 31st, 2023)
+start_date <- as.Date("2023-01-01") 
+end_date <- as.Date("2023-03-31")   
+
+# Filtering the news_data to include only reports within the specified date range,
+# converting the 'date_of_report' column to Date format,
+# counting the number of reports for each victim (using 'victim_id'),
+# arranging the counts in descending order,
+# and then selecting the top 6 most reported victims.
+top_victims <- news_data %>%
+    mutate(date_of_report = as.Date(date_of_report)) %>% 
+    filter(date_of_report >= start_date & date_of_report <= end_date) %>% 
+    count(victim_id, name = "Report_Count") %>% 
+    arrange(desc(Report_Count)) %>% 
+    head(6)
+
+```
+
+8.2. Top 6 Most Reported Victims of Murder
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Creating a bar plot to visualize the top 6 most reported victims.
+# I reordered the victim IDs based on their report count, added text labels to display the count
+ggplot(top_victims, aes(x = reorder(victim_id, -Report_Count), y = Report_Count, fill = victim_id)) +
+  geom_bar(stat = "identity") +
+  geom_text(aes(label = Report_Count), vjust = -0.3, size = 4, family = "Times New Roman") +  
+  scale_fill_viridis_d(option = "E") +  
+  labs(
+    title = "Top 6 Most Reported Victims (Jan-Mar 2023)",
+    x = "Victim ID",
+    y = "Number of Reports",
+    caption = "Source: I. Lupinda - News Database (Jan-Mar 2023)"
+  ) +
+  theme_minimal() +
+  theme(
+    text = element_text(family = "Times New Roman"),  
+    axis.text.x = element_text(angle = 45, hjust = 1, family = "Times New Roman"),  
+    axis.text.y = element_text(size = 12, family = "Times New Roman"),
+    axis.title.x = element_text(size = 14, family = "Times New Roman"),  
+    axis.title.y = element_text(size = 12, family = "Times New Roman"),  
+    plot.title = element_text(hjust = 0.5, size = 12, family = "Times New Roman"), 
+    plot.caption = element_text(hjust = 0, size = 12, family = "Times New Roman"),  
+    legend.position = "none",  
+    panel.grid = element_blank()
+  )
+```
+
+
+-------------------------------------------------------------------------
+
+### 9. Detailed Analysis of the above Top 6 Most Reported Victims
+#### This analysis examines additional details for the top 6 most reported victims, focusing on legal outcomes and demographic characteristics to uncover potential patterns and biases within high-profile cases.
+9.1. Top 6 Victims and their Legal outcomes
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# I first extracted the victim IDs of the top 6 most reported victims from the top_victims table.
+top_victim_ids <- top_victims$victim_id
+
+# Then I filtered the news_data to only include records for these top victim IDs.
+top_victims_data <- news_data %>%
+    filter(victim_id %in% top_victim_ids)
+
+# Next, I counted the legal outcomes for these top 6 victims by grouping by victim_id and legal_outcome.
+# This gives me a count of how many reports of each legal outcome there are for each victim.
+legal_outcome_counts <- top_victims_data %>%
+    count(victim_id, legal_outcome, name = "Outcome_Count") %>%
+    arrange(desc(Outcome_Count))
+
+# I also counted the demographics (race and gender) for these top 6 victims.
+# This step groups the data by victim_id, race, and gender, and counts the occurrences.
+demographics_counts <- top_victims_data %>%
+    count(victim_id, race, gender, name = "Demographic_Count") %>%
+    arrange(desc(Demographic_Count))
+
+
+# I then conducted a Chi-square test to examine the distribution of legal outcomes among the top 6 victims.
+# First, I created a contingency table of victim_id by legal_outcome.
+legal_outcome_table <- table(top_victims_data$victim_id, top_victims_data$legal_outcome)
+
+# I performed the Chi-square test using the chisq.test function.
+chi_square_test <- chisq.test(legal_outcome_table)
+
+# results of the Chi-square test.
+chi_square_test
+
+# I extracted the expected frequencies from the test result to understand what the counts should be under the null hypothesis.
+expected_frequencies <- chi_square_test$expected
+
+# Displaying the expected frequencies for a closer look.
+print("Expected Frequencies:")
+print(expected_frequencies)
+
+# I then extracted the standardized residuals to see which categories contribute most to the Chi-square statistic.
+# Standardized residuals help identify where significant discrepancies exist between observed and expected counts.
+residuals <- chi_square_test$residuals
+standardized_residuals <- residuals / sqrt(expected_frequencies)
+
+# Displaying the standardized residuals.
+print("Standardized Residuals (to identify large discrepancies between observed and expected counts):")
+print(standardized_residuals)
+
+
+
+# I stored the key results of the Chi-square test (statistic, degrees of freedom, and p-value) 
+# in a data frame for a concise presentation.
+chi_square_results <- data.frame(
+  Test = c("Chi-squared Statistic", "Degrees of Freedom", "p-value"),
+  Value = c(chi_square_test$statistic, chi_square_test$parameter, chi_square_test$p.value)
+)
+
+# Creating a table to display the Chi-square test results.
+kable(chi_square_results, 
+      format = "html", 
+      booktabs = TRUE, 
+      caption = "Chi-square Test Results for Legal Outcome Distribution Among the Top 6 Victims", 
+      align = c('l', 'c')) %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed"),
+    font_size = 14,
+    position = "center",
+    full_width = FALSE
+  ) %>%
+  column_spec(1, bold = TRUE) %>%
+  column_spec(2, width = "7em", color = "black")
+
+```
+
+
+9.2. Figure 17: Legal Outcomes of the Top 6 Most Reported Victims of Murder
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Next, I created a stacked bar plot to visualize the legal outcomes for the top 6 victims.
+victim_order <- legal_outcome_counts %>%
+  group_by(victim_id) %>%
+  summarise(total_mentions = sum(Outcome_Count)) %>%
+  arrange(desc(total_mentions))
+
+legal_outcome_counts <- legal_outcome_counts %>%
+  left_join(victim_order, by = "victim_id") %>%
+  mutate(victim_id = fct_reorder(victim_id, total_mentions))
+
+
+ggplot(legal_outcome_counts, aes(x = victim_id, y = Outcome_Count, fill = legal_outcome)) +
+  geom_bar(stat = "identity", position = "stack") +  
+  scale_fill_viridis_d(option = "E", begin = 0.2, end = 0.8) +  
+  labs(
+    title = "Figure 17: Legal Outcomes for the Top 6 Most Reported Victims",
+    x = "Victim ID",
+    y = "Article Count",
+    fill = "Legal Outcome",
+    caption = "Source: I. Lupinda - News Database (Jan–Mar 2023)"
+  ) +
+  theme_minimal() +
+  theme(
+    text = element_text(family = "Times New Roman"),  
+    plot.title = element_text(hjust = 0.5, size = 10, family = "Times New Roman"),
+    axis.text.x = element_text(angle = 45, hjust = 1, family = "Times New Roman"),  
+    axis.text.y = element_text(size = 10, family = "Times New Roman"),
+    legend.position = "right",
+    legend.title = element_text(size = 10, family = "Times New Roman"),
+    legend.text = element_text(family = "Times New Roman"),
+    plot.caption = element_text(hjust = 0, family = "Times New Roman"),
+    panel.grid = element_blank()
+  )
+
+
+
+
+
+```
+
+
+
+------------------------------------------------------------------------
+
+
+
+## 10. Victim-Perpetrator Relationship Analysis
+10.1. Overall Relationship counts
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# I began by counting the frequencies of each relationship in the dataset,
+# filtering out any records where relationship is missing.
+relationship_counts <- news_unique_data %>%
+  filter(!is.na(relationship)) %>%  
+  count(relationship, name = "Relationship_Count") %>%
+  arrange(desc(Relationship_Count))
+
+print(relationship_counts)
+
+# I then separated the dataset by gender to analyze relationships for male and female victims separately.
+male_data <- news_unique_data %>%
+  filter(gender == "male")  # Subset for male victims
+
+female_data <- news_unique_data %>%
+  filter(gender == "female")  # Subset for female victims
+
+# Counting the frequency of relationships for male victims.
+male_relationship_counts <- male_data %>%
+  filter(!is.na(relationship)) %>%  
+  count(relationship, name = "Male_Relationship_Count") %>%
+  arrange(desc(Male_Relationship_Count))
+
+# Counting the frequency of relationships for female victims.
+female_relationship_counts <- female_data %>%
+  filter(!is.na(relationship)) %>%  
+  count(relationship, name = "Female_Relationship_Count") %>%
+  arrange(desc(Female_Relationship_Count))
+
+# I then combined the male and female relationship counts for a comprehensive view.
+relationship_counts_combined <- full_join(male_relationship_counts, female_relationship_counts, 
+                                          by = "relationship") %>%
+  replace_na(list(Male_Relationship_Count = 0, Female_Relationship_Count = 0))
+
+# Viewing the combined relationship counts.
+print(relationship_counts_combined)
+
+```
+
+10.2. Figure 7: The Relationship Between Perpetrators and Victims by Gender
+
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Finally, I created a bar plot to visualize the relationship between perpetrators and victims by gender.
+# The plot shows the combined counts, with male and female counts stacked for each relationship category.
+# Ensure 'Taxi violence' is consistently written as 'taxi violence'
+relationship_counts_combined$relationship <- ifelse(
+  tolower(relationship_counts_combined$relationship) == "taxi violence", 
+  "taxi violence", 
+  relationship_counts_combined$relationship
+)
+
+# Recalculate total counts
+relationship_counts_combined <- relationship_counts_combined %>%
+  group_by(relationship) %>%
+  summarise(
+    Male_Relationship_Count = sum(Male_Relationship_Count),
+    Female_Relationship_Count = sum(Female_Relationship_Count)
+  ) %>%
+  ungroup()
+
+# Create the bar plot without numbers and percentages
+ggplot(relationship_counts_combined, aes(x = reorder(relationship, -(Male_Relationship_Count + Female_Relationship_Count)))) +
+  geom_bar(aes(y = Male_Relationship_Count, fill = "Male"), stat = "identity", position = "stack") +
+  geom_bar(aes(y = Female_Relationship_Count, fill = "Female"), stat = "identity", position = "stack") +
+  
+  scale_fill_viridis_d(option = "E") +  
+  labs(
+    title = "Figure 7:  The Relationship Between Perpetrators and Victims by Gender",
+    x = "Relationship",
+    y = "Count",
+    fill = "Gender",
+    caption = "Source: I. Lupinda - News Database (Jan-Mar 2023)"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, family = "Times New Roman"),
+    axis.text.y = element_text(family = "Times New Roman"),
+    axis.title.x = element_text(family = "Times New Roman"),
+    axis.title.y = element_text(family = "Times New Roman"),
+    legend.title = element_text(family = "Times New Roman", face = "bold"),
+    legend.text = element_text(family = "Times New Roman"),
+    plot.title = element_text(hjust = 0.5, size = 12, family = "Times New Roman", face = "bold"),
+    plot.caption = element_text(hjust = 0, size = 12, family = "Times New Roman"),  
+    panel.grid = element_blank()  
+  )
+
+
+
+
+```
+
+-------------------------------------------------------------------------
+
+
+
+### 11. What is the Most Common Geographical Location for Murders?
+#### This analysis identifies which geographical locations report the highest number of homicides.
+11.1. Figure 8: The Distribution of Murders by Geographical Location
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Counting homicides by location, excluding unspecified locations.
+# I filtered the data to remove any records where location is "unspecified", then counted homicides per location.
+location_counts <- news_unique_data %>%
+    filter(location != "unspecified") %>% 
+    count(location, name = "Frequency") %>%
+    arrange(desc(Frequency))
+
+
+# Remove Eswatini from the dataset
+location_counts_filtered <- location_counts %>%
+  dplyr::filter(location != "Eswatini")
+
+# Creating a bar plot without Eswatini
+ggplot(location_counts_filtered, aes(x = reorder(location, -Frequency), y = Frequency, fill = location)) +
+  geom_bar(stat = "identity") +  
+  geom_text(aes(label = paste0(Frequency, " (", round(Frequency / sum(Frequency) * 100, 1), "%)")),
+            vjust = -0.5, color = "black", size = 3, family = "Times New Roman") +  
+  scale_fill_viridis_d(option = "E") +  
+  labs(
+    title = "Figure 8: The Distribution of Murders by Geographical Location",
+    x = "Location",
+    y = "Media Coverage Count",
+    caption = "Source: I. Lupinda - News Database (Jan-Mar 2023)"
+  ) +
+  theme_minimal() +  
+  theme(
+    text = element_text(family = "Times New Roman"),  
+    plot.title = element_text(hjust = 0.5, size = 12, family = "Times New Roman"),  
+    axis.title = element_text(size = 12, family = "Times New Roman"),  
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 10, family = "Times New Roman"),  
+    axis.text.y = element_text(size = 10, family = "Times New Roman"),
+    plot.caption = element_text(hjust = 0, size = 10, family = "Times New Roman"),  
+    legend.position = "none",  
+    panel.grid = element_blank()  
+  )
+
+
+# Counting incidents by location and murder mode, excluding "unspecified" values.
+# This creates a cross-tabulation of locations and murder modes.
+location_incident_counts <- news_unique_data %>%
+    filter(location != "unspecified" & murder_mode != "unspecified") %>% 
+    count(location, murder_mode, name = "Frequency") %>%
+    arrange(desc(Frequency))
+```
+
+
+10.2. Figure 10: Incidents by Location and Murder Mode
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Creating a heatmap to visualize the incident counts by location and murder mode.
+# I use geom_tile for the heatmap and overlay text labels for counts.
+ggplot(
+  location_incident_counts %>% 
+    filter(location != "Eswatini"),  # Remove Eswatini
+  aes(x = murder_mode, y = reorder(location, -Frequency), fill = Frequency)
+) +
+  geom_tile(color = "white") +  
+  geom_text(aes(label = ifelse(Frequency > 0, Frequency, "")), 
+            color = "white", size = 3, family = "Times New Roman") +  
+  scale_fill_viridis_c(option = "E", begin = 0.2, end = 0.9) +
+  labs(
+    title = "Figure 10: Incidents by Location and Murder Type",
+    x = "Murder Mode",
+    y = "Location",
+    fill = "Incident Count",
+    caption = "Source: I. Lupinda - News Database (Jan-Mar 2023)"
+  ) +
+  theme_minimal() +
+  theme(
+    text = element_text(family = "Times New Roman"),  
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 10, family = "Times New Roman"),  
+    axis.text.y = element_text(size = 10, family = "Times New Roman"),
+    axis.title.x = element_text(size = 12, family = "Times New Roman"),  
+    axis.title.y = element_text(size = 12, family = "Times New Roman"),  
+    legend.title = element_text(family = "Times New Roman"),
+    legend.text = element_text(family = "Times New Roman"),
+    plot.title = element_text(family = "Times New Roman", size = 14, hjust = 0.5),  
+    plot.caption = element_text(hjust = 0, family = "Times New Roman"),
+    panel.grid.major = element_line(color = "gray", size = 0.5),
+    panel.grid.minor = element_line(color = "lightgray", size = 0.25)
+  )
+```
+
+10.3. Figure 9: Top 10 Areas with the Highest Murder Rates
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+
+## Top 10 areas
+# I filtered out "unspecified" areas, counted homicides per area, sorted in descending order, and selected the top 10.
+top_area_counts <- news_unique_data %>%
+    filter(area != "unspecified") %>%  # Excluding "unspecified" areas
+    count(area, name = "Frequency") %>%
+    arrange(desc(Frequency)) %>%
+    head(10)  
+
+
+# Creating a bar plot to visualize the top 10 areas with the highest homicide counts.
+# I reorder the areas by frequency, add text labels, and apply a consistent theme.
+ggplot(top_area_counts, aes(x = reorder(area, -Frequency), y = Frequency, fill = area)) +
+  geom_bar(stat = "identity") +  
+  geom_text(aes(label = paste0(Frequency, " (", round(Frequency / sum(Frequency) * 100, 1), "%)")),
+            vjust = -0.3, size = 3, family = "Times New Roman", color = "black") +  # Adds counts & percentages on top of bars
+  scale_fill_viridis_d(option = "E") +  
+  labs(
+    title = "Figure 9: Top 10 Areas with the Highest Murder Rates",
+    x = "Area",
+    y = "Media Coverage Count",
+    caption = "Source: I. Lupinda - News Database (Jan-Mar 2023)"
+  ) +
+  theme_minimal() +  
+  theme(
+    text = element_text(family = "Times New Roman"),  
+    plot.title = element_text(hjust = 0.5, size = 11, family = "Times New Roman"),  
+    axis.title = element_text(size = 11, family = "Times New Roman"),  
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 10, family = "Times New Roman"),  
+    axis.text.y = element_text(size = 10, family = "Times New Roman"),
+    plot.caption = element_text(hjust = 0, size = 10, family = "Times New Roman"),  
+    legend.position = "none", 
+    panel.grid = element_blank()  
+  )
+
+```
+
+
+
+10.3. Figure 11: Association Between Location and Murder Mode 
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Correlation and Associations 
+# Listing column names for reference.
+colnames(news_unique_data)
+
+# Creating a crosstab for the association between murder mode and location type.
+murder_mode_location_crosstab <- as.data.frame(table(news_unique_data$murder_mode, 
+                                                        news_unique_data$location_type))
+# Converting variables to factors for proper plotting.
+murder_mode_location_crosstab$murder_mode <- as.factor(murder_mode_location_crosstab$Var1)
+murder_mode_location_crosstab$location_type <- as.factor(murder_mode_location_crosstab$Var2)
+
+# Creating a heatmap to visualize the association between murder mode and location type.
+ggplot(murder_mode_location_crosstab, aes(x = murder_mode, y = location_type, fill = Freq)) +
+  geom_tile(color = "white") +  
+  geom_text(aes(label = ifelse(Freq > 0, Freq, "")), color = "white", size = 3, family = "Times New Roman") +  
+  scale_fill_viridis_c(option = "E", begin = 0.2, end = 0.9) +  
+  labs(
+    title = "Figure 11: Association between Location and Murder Mode",
+    x = "Murder Mode",
+    y = "Location Type",
+    fill = "Incident Count",
+    caption = "Source: I. Lupinda - News Database (Jan-Mar 2023)"
+  ) +
+  theme_minimal() +
+  theme(
+    text = element_text(family = "Times New Roman"),  
+    axis.text.x = element_text(angle = 45, vjust = 1, hjust = 1, size = 10, family = "Times New Roman"),  
+    axis.text.y = element_text(hjust = 0.5, size = 10, family = "Times New Roman"),
+    axis.title.x = element_text(vjust = -0.5, size = 12, family = "Times New Roman"),  
+    axis.title.y = element_text(vjust = 1.5, size = 12, family = "Times New Roman"),  
+    legend.title = element_text(family = "Times New Roman"),
+    legend.text = element_text(family = "Times New Roman"),
+    plot.title = element_text(size = 14, family = "Times New Roman", hjust = 0.5),  
+    plot.caption = element_text(hjust = 0, family = "Times New Roman"),  
+    panel.spacing = unit(1.5, "lines"),  
+    legend.position = "right",
+    panel.grid = element_blank()  
+  )
+```
+
+
+
+
+
+-------------------------------------------------------------------------
+
+
+
+### 12. The frequency of Reported Legal Investigation Stages
+#### This analysis identifies which legal outcomes/stages are most frequently reported in the media.
+12.1. Figure 16: Frequency of Reported Legal Outcomes
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Counting the frequency of each legal outcome reported in the news_data.
+# I grouped the data by 'legal_outcome', counted the number of occurrences, and arranged them in descending order.
+legal_outcome_counts <- news_data %>%
+    count(legal_outcome) %>%
+    arrange(desc(n))
+
+
+# Calculating the percentage of each legal outcome.
+# This step adds context to the raw counts by showing the proportion each outcome represents.
+legal_outcome_counts <- legal_outcome_counts %>%
+  mutate(Percentage = (n / sum(n)) * 100)
+legal_outcome <- legal_outcome_counts[, !(names(legal_outcome_counts) %in% "special case")]
+# Creating a bar plot to visualize the frequency of reported legal outcomes.
+# I reordered the outcomes based on their frequency, added text labels showing both the count and the percentage
+legal_outcome_counts_filtered <- legal_outcome_counts %>%
+  filter(legal_outcome != "special case")
+
+ggplot(legal_outcome_counts_filtered, aes(x = reorder(legal_outcome, -n), y = n, fill = legal_outcome)) +
+  geom_bar(stat = "identity", show.legend = FALSE) +
+  geom_text(aes(label = paste0(n, " (", round(Percentage, 1), "%)")), 
+            vjust = -0.3, size = 3, family = "Times New Roman", color = "black") +
+  scale_fill_viridis_d(option = "E") +
+  labs(
+    title = "Figure 16: Frequency of Reported Legal Outcomes",
+    x = "Legal Outcome",
+    y = "Murder Count",
+    caption = "Source: I. Lupinda - News Database (Jan-Mar 2023)"
+  ) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  theme_minimal() +
+  theme(
+    text = element_text(family = "Times New Roman"),
+    plot.title = element_text(hjust = 0.5, size = 10),
+    axis.title = element_text(size = 12),
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 10),
+    axis.text.y = element_text(size = 10),
+    plot.caption = element_text(hjust = 0, size = 10),
+    panel.grid = element_blank()
+  )
+```
+
+
+-------------------------------------------------------------------------
+
+### 13. Is There a Significant Association Between Legal Outcomes and Media Attention?
+#### This analysis uses a Chi-square test to determine if there is a statistically significant association between different legal outcomes and levels of media attention.
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Grouping the news_data by legal outcome and count the number of media reports for each outcome.
+news_data <- news_data %>%
+    group_by(legal_outcome) %>% 
+    mutate(media_count = n()) %>% 
+    ungroup()
+
+# Categorizing Media Attention:
+# Calculating the median of the media_count to use as a threshold.
+median_media_count <- median(news_data$media_count, na.rm = TRUE)
+
+# Creating a new variable 'media_attention' that labels each record as "High" if its media_count is above the median,
+# or "Low" if it is below or equal to the median.
+news_data <- news_data %>%
+    mutate(
+        media_attention = ifelse(media_count > median_media_count, "High", "Low")
+    )
+
+# Creating a contingency table of legal outcomes versus media attention.
+legal_outcome_table <- table(news_data$legal_outcome, news_data$media_attention)
+
+kable(legal_outcome_table, 
+      caption = "Legal Outcome vs Media Attention",
+      align = 'c')
+
+# Performing a Chi-Square test on the contingency table to assess the association between legal outcome and media attention.
+chi_square_test <- chisq.test(legal_outcome_table)
+
+# Summarizing the Chi-Square test results in a data frame.
+chi_square_summary <- data.frame(
+  Statistic = chi_square_test$statistic,
+  Degrees_of_Freedom = chi_square_test$parameter,
+  P_Value = chi_square_test$p.value
+)
+
+# Displaying the Chi-Square test summary in a formatted HTML table using kable.
+kable(chi_square_summary, 
+      caption = "Chi-Square Test Results for Legal Outcome vs Media Attention",
+      col.names = c("Chi-Square Statistic", "Degrees of Freedom", "P-Value"),
+      align = 'c')
+
+# Converting the contingency table to a data frame for presentation.
+legal_outcome_df <- as.data.frame(legal_outcome_table)
+colnames(legal_outcome_df) <- c("Legal_Outcome", "Media_Attention", "Count")
+```
+
+
+-------------------------------------------------------------------------
+
+
+### 14. Which Murders in Specific Geographic Areas (e.g., Urban, Peri-Urban, or Rural Areas) Are More Reported in the Media?
+#### This analysis examines media coverage by geographic area type, calculating proportions of reported homicides and assessing whether the distribution of media coverage is significantly biased toward specific locations.
+14.1. Calculating Area coverage
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Counting the number of reports in each area type.
+# I filtered out any records where location_type is missing, then grouped by location_type and counted the reports.
+area_coverage <- news_data %>%
+    filter(!is.na(location_type)) %>%
+    count(location_type, name = "Media_Count")
+
+# Calculating the proportion of media coverage for each location type.
+# I added a new column 'Proportion' that represents the percentage of reports for each area type.
+area_coverage <- area_coverage %>%
+    mutate(Proportion = Media_Count / sum(Media_Count) * 100)
+
+```
+
+
+14.2. Table 5: Media Coverage of Murders by Area Type with Proportions 
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Table to display media coverage by area type with proportions.
+kable(area_coverage, caption = "Media Coverage of Murders by Area Type with Proportions", align = 'c') %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed"), 
+    font_size = 12,
+    position = "center", 
+    full_width = FALSE     
+  ) %>%
+  column_spec(1, bold = TRUE) %>%  
+  column_spec(2, width = "7em", color = "black") %>%  
+  column_spec(3, width = "7em", color = "black") %>%  
+  add_header_above(c(" " = 1, "Media Coverage" = 2))
+```
+
+
+
+14.3. Figure 12: Media Coverage of Murders by Area Type
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Creating a bar plot to visualize media coverage by area type.
+# I mapped the location_type to the x-axis, Media_Count to the y-axis, and used location_type for fill.
+ggplot(area_coverage, aes(x = location_type, y = Media_Count, fill = location_type)) +
+  geom_bar(stat = "identity", show.legend = FALSE) +
+  geom_text(aes(label = paste0(round(Proportion, 1), "%")), vjust = -1, size = 4, color = "black") +
+  scale_fill_viridis_d(option = "E") +  
+  labs(
+    title = "Figure 12: Media Coverage of Murders by Area Type",
+    x = "Location Type",
+    y = "Media Coverage Count",
+    caption = "Source: Inonge L - News Database (Jan-Mar 2023)"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 14),
+    plot.caption = element_text(hjust = 0),
+    panel.grid = element_blank()
+  )
+
+```
+
+14.4.Table 6: Chi-Square Test: Media Attention vs Location Type
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Performing a Chi-square test to check if media coverage is independent of location type.
+# I used the media counts from area_coverage.
+chi_square_test_area_coverage <- chisq.test(area_coverage$Media_Count)
+
+# Printing the Chi-Square Test Results.
+chi_square_test_area_coverage
+
+# Creating a data frame to store and format the Chi-Square test results for better visualization.
+chi_square_results_area_coverage <- data.frame(
+  `Chi-Square Statistic` = round(chi_square_test_area_coverage$statistic, 3),
+  `Degrees of Freedom` = chi_square_test_area_coverage$parameter,
+  `P-Value` = round(chi_square_test_area_coverage$p.value, 3)
+)
+
+# Displaying the Chi-Square test results in a formatted HTML table.
+kable(chi_square_results_area_coverage, caption = "Table 6: Chi-Square Test Results for Media Attention vs. Location Type", align = 'c') %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed"),
+    font_size = 14,
+    position = "center",
+    full_width = FALSE
+  ) %>%
+  column_spec(1, bold = TRUE) %>%  
+  column_spec(2, width = "7em", color = "black") %>%  
+  column_spec(3, width = "7em", color = "black")
+
+```
+
+
+
+-------------------------------------------------------------------------
+
+### 15. Are There Temporal Trends in Media Coverage?
+#### This analysis explores temporal trends in media coverage of homicides by examining weekly, monthly patterns, identifying any significant increases, decreases, or seasonal variations.
+15.1. Figure 19: Weekly Trends in Media Coverage of Murder Cases
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+ 
+# Converting the 'date_of_report' column to Date format for proper time series analysis.
+news_data$date_of_report <- as.Date(news_data$date_of_report)
+
+# Generating weekly trends by creating a new variable 'week' (flooring the date to the start of each week)
+# and then counting the number of media reports in each week.
+weekly_trends <- news_data %>%
+    mutate(week = floor_date(date_of_report, "week")) %>%
+    count(week, name = "Media_Count")
+
+# Ensuring that the 'week' column is stored as Date.
+weekly_trends$week <- as.Date(weekly_trends$week)
+
+# Defining a specific week to highlight: in this case, 2023-02-12 is the week with the most reports (178 reports).
+highlight_week <- as.Date("2023-02-12")
+
+
+# Filtering the data to include only the week of 2023-02-12 (from Feb 12 to Feb 18, 2023).
+filtered_data_week <- news_data %>%
+  mutate(date_of_report = as.Date(date_of_report)) %>%
+  filter(date_of_report >= as.Date("2023-02-12") & date_of_report < as.Date("2023-02-19"))
+
+# Counting the number of media reports for each victim during this week.
+victim_report_counts <- filtered_data_week %>%
+  count(victim_id, name = "Report_Count") %>%
+  arrange(desc(Report_Count))
+# Plotting the weekly media coverage trend.
+# I used a line plot with larger points and add text labels to indicate the report counts per week.
+ggplot(weekly_trends, aes(x = week, y = Media_Count, group = 1)) +
+  geom_line(color = viridis(1, option = "E"), size = 1.5) +  
+  geom_point(size = 4, color = viridis(1, option = "E")) +  
+  geom_text(aes(label = Media_Count), vjust = -0.8, size = 3, fontface = "bold", color = "black") +  
+  labs(
+    title = "Figure 19: Weekly Trends in Media Coverage of Murder Cases",
+    x = "Week",
+    y = "Media Coverage Count",
+    caption = "Source: Inonge L - News Database (Jan-Mar 2023)"
+  ) +
+  scale_x_date(date_labels = "%b %d", date_breaks = "1 week") +  
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, color = "black"),
+    axis.text.y = element_text(color = "black"),
+    plot.caption = element_text(hjust = 0),
+    panel.grid = element_blank()
+  )
+
+
+```
+
+
+15.2. Figure 18: Monthly Trends in the Media Coverage of Murder Cases
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Grouping the data by month by flooring the date to the start of each month,
+# and then count the number of media reports per month to observe monthly trends.
+monthly_trends <- news_data %>%
+    mutate(month = floor_date(date_of_report, "month")) %>%
+    count(month, name = "Media_Count")
+
+
+# Ensuring date_of_report is in Date format so that all time-based operations work correctly.
+news_data <- news_data %>%
+    mutate(date_of_report = as.Date(date_of_report))
+
+# Generating a full range of dates (from Jan 1st to March 31st) to ensure our time series is complete.
+full_date_range <- tibble(date_of_report = seq(as.Date("2023-01-01"), 
+                                               as.Date("2023-03-31"), 
+                                               by = "day"))
+
+
+# Aggregating media reports by date.
+# I counted the number of reports for each date in news_data and then join with the full date range.
+# This way, any dates with zero reports will be included in the final dataset.
+daily_trends <- news_data %>%
+    count(date_of_report, name = "Media_Count") %>%
+    right_join(full_date_range, by = "date_of_report") %>%
+    replace_na(list(Media_Count = 0))  
+
+# Create a summary table for monthly totals.
+# I put each date to the beginning of its month and then sum the daily report counts.
+monthly_trends <- daily_trends %>%
+    mutate(month = floor_date(date_of_report, "month")) %>%
+    group_by(month) %>%
+    summarise(Media_Count = sum(Media_Count))
+
+# Plotting the monthly trend.
+# For clarity, I converted the month to a factor with labels for Jan, Feb, and Mar.
+ggplot(monthly_trends, aes(x = factor(month, labels = c("Jan", "Feb", "Mar")), y = Media_Count, group = 1)) +
+  geom_line(color = viridis(1, option = "E"), size = 1.5) +  
+  geom_point(size = 4, color = viridis(1, option = "E")) +  
+  geom_text(aes(label = Media_Count), vjust = -0.8, size = 3, fontface = "bold", color = "black") +  
+  labs(
+    title = "Figure 18: Monthly Trends in the Media Coverage of Murder Cases",
+    x = "Month",
+    y = "Media Coverage Count",
+    caption = "Source: Inonge L - News Database (Jan-Mar 2023)"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 0, hjust = 0.5),
+    plot.caption = element_text(hjust = 0),
+    panel.grid = element_blank()
+  )
+
+```
+
+
+
+15.3. Figure 20: Daily Media Coverage of Murder
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Creating a line plot for daily media coverage.
+# I plotted the daily counts with both lines and points, adding text labels to show exact counts.
+ggplot(daily_trends, aes(x = date_of_report, y = Media_Count, group = 1)) +
+  geom_line(color = viridis(1, option = "E"), size = 1.2) +  
+  geom_point(size = 2, color = viridis(1, option = "E")) +
+  geom_text(aes(label = Media_Count), vjust = -0.8, size = 3, fontface = "bold", color = "black") +  
+  labs(
+    title = "Figure 20: Daily Trends in the Media Coverage of Murder Cases",
+    x = "Date",
+    y = "Media Coverage Count",
+    caption = "Source: Inonge L - News Database (Jan-Mar 2023)"
+  ) +
+  scale_x_date(date_labels = "%b %d", date_breaks = "1 week") +  
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, color = "black"),
+    axis.text.y = element_text(color = "black"),
+    plot.caption = element_text(hjust = 0),
+    panel.grid = element_blank()
+  )
+
+# Grouping the daily data by week, starting the week on Monday.
+weekly_trends <- daily_trends %>%
+  mutate(week = floor_date(date_of_report, "week", week_start = 1)) %>%  
+  group_by(week) %>%
+  summarise(Media_Count = sum(Media_Count))
+
+```
+
+
+
+-------------------------------------------------------------------------
+
+### 16. What Victim Demographics and Case Characteristics (Age, Gender, Race, and Murder Mode) Are Associated with Higher Levels of Media Coverage in Homicide Cases?
+#### This analysis explores whether specific demographics and case characteristics, including age, gender, race, and murder mode, are associated with higher media coverage in homicide cases.
+16.1. Creating High coverage variable and grouping data by victim
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Adding media coverage count for each victim.
+# I grouped the data by victim_id and calculated the number of media reports per victim.
+news_data <- news_data %>%
+    group_by(victim_id) %>%
+    mutate(media_count = n()) %>%
+    ungroup()
+
+# Ranking cases by media_count and categorizing them as "Top 20" or "Others".
+# Cases in the top 20 (highest media_count) are labeled as "Top 20", and the rest as "Others".
+news_data <- news_data %>%
+    arrange(desc(media_count)) %>%
+    mutate(group = ifelse(row_number() <= 20, "Top 20", "Others"))
+
+# Preparing the age variable for the t-test.
+# I converted 'unspecified' ages to NA and then transform the age variable to numeric.
+news_data$age <- ifelse(news_data$age == 'unspecified', NA, news_data$age) %>%
+    as.numeric()
+```
+
+16.2. T-Test for age between Top 20 and others
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Performing a T-Test to compare age between the Top 20 and Others.
+# I filtered out rows with missing age values for an accurate t-test.
+t_test_age <- t.test(age ~ group, data = news_data %>% filter(!is.na(age)))
+t_test_age
+
+# Creating a data frame with the t-test results for clarity.
+t_test_results <- data.frame(
+  `T-Statistic` = round(t_test_age$statistic, 3),
+  `Degrees of Freedom` = t_test_age$parameter,
+  `P-Value` = round(t_test_age$p.value, 3),
+  `Confidence Interval` = paste("(", round(t_test_age$conf.int[1], 3), ", ", round(t_test_age$conf.int[2], 3), ")", sep = ""),
+  `Mean Difference` = round(t_test_age$estimate[1] - t_test_age$estimate[2], 3)
+)
+
+# Displaying the t-test results in a table
+kable(t_test_results, 
+      caption = "Table 7: Welch Two Sample T-Test Results for Age Between Top 20 Victims and Others", 
+      align = c('c', 'c', 'c', 'c', 'c'), 
+      format = "html", 
+      booktabs = TRUE) %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed"),
+    font_size = 14,
+    position = "center", 
+    full_width = FALSE
+  ) %>%
+  column_spec(1, bold = TRUE, width = "7em") %>%
+  column_spec(2, width = "7em") %>%
+  column_spec(3, width = "7em") %>%
+  column_spec(4, width = "10em") %>%
+  column_spec(5, width = "7em")
+  
+```
+
+
+
+16.3: Figure 21: Age Distribution Between Top 20 Victims and Others
+
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Creating a boxplot to visualize the age distribution between Top 20 and Others.
+ggplot(news_data %>% filter(!is.na(age)), aes(x = group, y = age, fill = group)) +
+  geom_boxplot(outlier.shape = 16, outlier.size = 2, outlier.color = "black") +  # Outliers are shown in black.
+  scale_fill_viridis_d(option = "E") +  
+  labs(
+    title = "Figure 21: Age Distribution Between Top 20 and Others",
+    x = "Group",
+    y = "Age",
+    caption = "Source: Inonge L - News Database (Jan-Mar 2023)"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, size = 10),
+    axis.title = element_text(size = 12, face = "bold"),
+    axis.text.x = element_text(size = 10),
+    axis.text.y = element_text(size = 10),  
+    plot.caption = element_text(hjust = 0, size = 10),
+    panel.grid = element_blank()  
+  )
+
+```
+
+
+16.4. Table 8: Chi-Square Test Results for Gender Distribution Between Top 20 Victims and Others
+
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Chi-Square Test for Gender Distribution Between Top 20 and Others.
+# I created a contingency table for gender and group, then performed the chi-square test.
+gender_table <- table(news_data$gender, news_data$group)
+chi_square_gender <- chisq.test(gender_table)
+
+# Summarizing the chi-square test results for gender.
+gender_test_summary <- data.frame(
+  `Chi-Square Statistic` = round(chi_square_gender$statistic, 3),
+  `Degrees of Freedom` = chi_square_gender$parameter,
+  `P-Value` = round(chi_square_gender$p.value, 3)
+)
+
+# Displaying the chi-square test results for gender in a formatted HTML table.
+kable(gender_test_summary, 
+      caption = "Table 8: Chi-Square Test Results for Gender Distribution Between Top 20 and Others", 
+      align = c('c', 'c', 'c'),
+      format = "html", 
+      booktabs = TRUE) %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"), 
+                font_size = 14, position = "center", full_width = FALSE) %>%
+  column_spec(1, bold = TRUE)
+```
+
+
+16.5. Table 9: Chi-Square Test Results for Race Distribution Between Top 20 Victims and Others
+
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Chi-Square Test for Race Distribution Between Top 20 and Others.
+# I built a contingency table for race and group and then performed a chi-square test.
+race_table <- table(news_data$race, news_data$group)
+chi_square_race <- chisq.test(race_table)
+
+# Summarizing the chi-square test results for race.
+race_test_summary <- data.frame(
+  `Chi-Square Statistic` = round(chi_square_race$statistic, 3),
+  `Degrees of Freedom` = chi_square_race$parameter,
+  `P-Value` = round(chi_square_race$p.value, 3)
+)
+
+# Displaying the chi-square test results for race in a formatted HTML table.
+kable(race_test_summary, 
+      caption = "Table 9: Chi-Square Test Results for Race Distribution Between Top 20 and Others", 
+      align = c('c', 'c', 'c'),
+      format = "html", 
+      booktabs = TRUE) %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"), 
+                font_size = 14, position = "center", full_width = FALSE) %>%
+  column_spec(1, bold = TRUE)
+
+
+
+```
+
+
+16.6. Table 10: Chi-Square Test Results for Murder Mode Distribution Between Top 20 and Others
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Chi-Square Test for Murder Mode Distribution Between Top 20 and Others.
+# I built a contingency table for murder mode and group and ran a chi-square test.
+murder_mode_table <- table(news_data$murder_mode, news_data$group)
+chi_square_murder_mode <- chisq.test(murder_mode_table)
+
+# Summarizing the chi-square test results for murder mode.
+murder_mode_test_summary <- data.frame(
+  `Chi-Square Statistic` = round(chi_square_murder_mode$statistic, 3),
+  `Degrees of Freedom` = chi_square_murder_mode$parameter,
+  `P-Value` = round(chi_square_murder_mode$p.value, 3)
+)
+
+# Displaying the chi-square test results for murder mode in a formatted HTML table.
+kable(murder_mode_test_summary, 
+      caption = "Table 10: Chi-Square Test Results for Murder Mode Distribution Between Top 20 and Others", 
+      align = c('c', 'c', 'c'),
+      format = "html", 
+      booktabs = TRUE) %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"), 
+                font_size = 14, position = "center", full_width = FALSE) %>%
+  column_spec(1, bold = TRUE)
+```
+
+
+
+-------------------------------------------------------------------------
+
+### 17. How many incidents occurred between January 1st and March 31st, and what is their average time lag?
+#### The goal here is to filter incidents that occurred within the specified date range (January 1st to March 31st) and calculate their average time lag between the incident date and the media report date. This helps us understand how quickly incidents in this period were reported.
+17.1. Calculating Time lag
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Calculate the time lag between incident date and report date in days
+tl_data <- news_data %>%
+  mutate(days_between_incident_report = as.numeric(difftime(date_of_report, date_of_incident, units = "days")))
+
+# Filter the data for the period from January 1st to March 31st
+filtered_data <- tl_data %>%
+  filter(date_of_incident >= as.Date("2023-01-01") & date_of_incident <= as.Date("2023-03-31"))
+
+# The average time lag for this subset (between Jan 1 and March 31)
+average_time_lag_filtered <- mean(filtered_data$days_between_incident_report, na.rm = TRUE)
+
+# Output the average time lag to the console
+cat("The average time lag for incidents between Jan 1 and Mar 31 is", 
+    round(average_time_lag_filtered, 2), "days.\n")
+
+```
+
+------------------------------------------------------------------------
+
+### 18. How many incidents occurred outside the January 1st to March 31st date range?
+#### This step counts the number of incidents that occurred outside the specified date range. This will help quantify how many incidents fall outside the analyzed period, which can provide context for further comparisons.
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Count incidents in tl_data that fall outside the date range (before 2023-01-01 or after 2023-03-31).
+outside_range_count <- tl_data %>%
+  filter(date_of_incident < as.Date("2023-01-01") | date_of_incident > as.Date("2023-03-31")) %>%
+  dplyr::count()
+
+# Print the number of incidents outside the specified date range.
+cat(sprintf("The number of incidents outside the date range (January 1 to March 31, 2023) is: %d.\n", outside_range_count$n))
+
+
+
+
+
+```
+
+------------------------------------------------------------------------
+
+
+### 19. Is there an association between the gender of murder victims and the mode of murder used?
+#### The purpose of this analysis is to determine whether there is an association between the gender of homicide victims and the mode of murder used. It first generates a contingency table to summarize the distribution of murder modes across genders, then performs a Chi-square test to statistically assess the relationship. Finally, a bar chart is created to visually represent any notable patterns, providing insights into whether different murder methods are used more frequently based on the victim's gender.
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Calculating counts of murder mode by gender.
+# I grouped the data by gender and murder_mode, then count the number of records for each combination.
+gender_murder_mode_df <- news_data %>%
+  count(gender, murder_mode) %>%
+  rename(Count = n)
+
+# Performing a Chi-Square Test for the relationship between gender and murder mode.
+# I applied the chi-square test on the counts.
+chi_square_gender_murder <- chisq.test(gender_murder_mode_df$Count)
+
+# Summarizing the chi-square test results in a data frame.
+chi_square_results <- data.frame(
+  "Chi-Square Statistic" = round(chi_square_gender_murder$statistic, 3),
+  "Degrees of Freedom" = chi_square_gender_murder$parameter,
+  "P-Value" = round(chi_square_gender_murder$p.value, 3)
+)
+
+# Displaying the contingency table of gender and murder mode counts.
+kable(gender_murder_mode_df, caption = "Gender and Murder Mode Counts", align = 'c') %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"))
+
+# Displaying the Chi-Square test results in a table.
+kable(chi_square_results, caption = "Chi-Square Test Results for Gender and Murder Mode", align = 'c') %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"))
+
+
+```
+
+-------------------------------------------------------------------------
+
+### 20. Text Mining
+#### This code performs text mining and sentiment analysis to explore how homicide incidents are portrayed in the media. It analyses the sentiment of news headlines using the "bing" lexicon, identifies common themes through topic modeling (LDA), and visualises word frequencies with a word cloud. This analysis helps to understand the emotional tone, recurring topics, bias, and shifts in media coverage over time, which can influence public perception and the legal process.
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Tokenize the headlines into words
+news_data_tokens <- news_data %>%
+  unnest_tokens(word, news_headline)
+
+# Perform sentiment analysis (example using 'bing' sentiment lexicon)
+sentiment_analysis <- news_data_tokens %>%
+  inner_join(get_sentiments("bing")) %>%
+  count(sentiment)
+
+# View sentiment analysis results
+sentiment_analysis
+
+kable(sentiment_analysis, caption = "Sentiment Analysis of News Headlines", align = 'c') %>%
+  kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed"),
+    font_size = 14,
+    position = "center",
+    full_width = FALSE
+  ) %>%
+  column_spec(1, bold = TRUE) %>%
+  column_spec(2, width = "7em", color = "black")
+
+```
+
+20.1. Figure 27: Sentiment Balance of News Murder Headlines Over Time
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+dtm <- news_data %>%
+  unnest_tokens(word, news_headline) %>%
+  count(victim_id, word) %>%
+  cast_dtm(victim_id, word, n)
+
+# Fit a topic model with 3 topics (for example)
+lda_model <- LDA(dtm, k = 3, control = list(seed = 1234))
+
+topics <- tidy(lda_model, matrix = "beta")
+topics %>%
+  group_by(topic) %>%
+  top_n(10, beta) %>%
+  ungroup() %>%
+  arrange(topic, -beta)
+
+
+news_data_tokens <- news_data %>%
+  unnest_tokens(word, news_headline) %>%
+  count(word) %>%
+  filter(n > 10)  # Filter words that occur more than 10 times
+
+sentiment_over_time <- news_data %>%
+  unnest_tokens(word, news_headline) %>%
+  inner_join(get_sentiments("bing")) %>%
+  group_by(date_of_report) %>%
+  count(sentiment) %>%
+  spread(sentiment, n, fill = 0) %>%
+  mutate(sentiment_balance = positive - negative)
+
+ggplot(sentiment_over_time, aes(x = date_of_report, y = sentiment_balance)) +
+  geom_line() +
+  labs(title = "Figure 27: Sentiment Balance of Headlines Over Time",
+       x = "Date",
+       y = "Sentiment Balance")
+
+```
+
+
+
+-------------------------------------------------------------------------
+
+
+### 21. Aggregating and Comparing Murder Counts in the News Media and Actual SAPS Statistics
+#### This analysis compares the homicide counts reported in the media with the actual recorded counts from SAPS by province.
+21.1. Merging Datasets
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Renaming the 'province' column to 'location' in the SAPS statistics dataset for consistency
+saps_stats <- saps_stats %>%
+  rename(location = province)
+
+# Filtering out unwanted locations ("Eswatini" and "unspecified") from the news data,
+# then grouping by location and summarizing to count total news homicides per location.
+news_homicides_by_province <- news_data %>%
+  filter(!location %in% c("Eswatini", "unspecified")) %>%  
+  group_by(location) %>%
+  summarize(total_news_homicides = n()) %>%
+  ungroup()
+
+# Filtering the news data for incidents within a specific date range (Jan-Mar 2023),
+# then grouping by location and summarizing to count the filtered news homicides.
+filtered_homicides_by_location <- news_data %>%
+  filter(date_of_incident >= as.Date("2023-01-01") & date_of_incident <= as.Date("2023-03-31")) %>%
+  group_by(location) %>%  # Change 'province' to actual column name if different
+  summarize(filtered_news_homicides = n()) %>%
+  ungroup()
+
+# Removing records for "Eswatini" and "unspecified" from the filtered news data
+filtered_homicides_by_location <- filtered_homicides_by_location %>%
+  filter(!location %in% c("Eswatini", "unspecified"))
+
+# Merging the SAPS statistics with the total news homicide counts by the common 'location' column
+merged_data <- full_join(saps_stats, news_homicides_by_province, by = "location")
+
+# Merging the filtered news homicide counts into the already merged dataset
+merged_data <- full_join(merged_data, filtered_homicides_by_location, by = "location")
+
+# Replacing any NA values in the merged dataset with 0 to ensure proper calculations later on
+merged_data <- merged_data %>%
+  mutate(across(everything(), ~replace_na(.x, 0)))
+
+
+```
+
+21.2 – Figure 13: Comparison of Murder Counts by Province (SAPS Statistics vs News Media (filtered and total news murders))
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Pivoting the merged data into a long format for easier plotting of murder counts by source
+comparison_data_long <- merged_data %>%
+  pivot_longer(cols = c(saps_homicides, total_news_homicides, filtered_news_homicides),
+               names_to = "Source", values_to = "Murder_Count")
+
+
+# Calculate percentages for filtered news vs SAPS
+comparison_data_long <- comparison_data_long %>%
+  group_by(location) %>%
+  mutate(
+    percent_covered = ifelse(Source == "filtered news murders",
+                             round((Murder_Count / Murder_Count[Source == "SAPS murders"]) * 100, 1),
+                             NA)
+  )
+
+# Bar plot: Murder counts with percentage labels, ordered alphabetically
+ggplot(comparison_data_long, aes(x = reorder(location, location), y = Murder_Count, fill = Source)) +
+  geom_bar(stat = "identity", position = "dodge") + 
+  geom_text(aes(label = ifelse(!is.na(percent_covered),
+                               paste0(Murder_Count, "\n(", percent_covered, "%)"),
+                               Murder_Count)),
+            position = position_dodge(width = 0.9),  
+            vjust = -0.5,  
+            size = 3,  
+            color = "black") +
+  scale_fill_viridis_d(option = "E",
+                       labels = c("filtered news murders", "SAPS murders", "total news murders reported")) +
+  labs(
+    title = "Figure 13: Comparison of Murder Counts by Province (SAPS Statistics vs News Media (filtered and total news murders))",
+    x = "Province",
+    y = "Murder Count",
+    caption = "Source: Inonge L - News Database & SAPS Crime Stats (Jan-Mar 2023)"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 1, size = 12),  
+    axis.title.x = element_text(size = 12),               
+    axis.title.y = element_text(size = 12),               
+    axis.text.x = element_text(size = 12, angle = 45, hjust = 1),
+    axis.text.y = element_text(size = 12),                 
+    plot.caption = element_text(hjust = 0, size = 12),
+    panel.grid = element_blank(),  
+    legend.position = "top"
+  )
+
+# Creating a dataset with murder counts for each province using provided values.
+# (Replace these values with actual data if available)
+merged_data <- data.frame(
+  location = c("Eastern Cape", "Free State", "Gauteng", "KZN", "Limpopo", 
+               "Mpumalanga", "North West", "Northern Cape", "Western Cape"),
+  saps_homicides = c(1112, 218, 1556, 1589, 249, 339, 269, 85, 872),
+  total_news_homicides = c(242, 6, 125, 333, 38, 44, 27, 3, 135),  # Updated values
+  filtered_news_homicides = c(167, 2, 70, 235, 8, 28, 4, 1, 57),
+  stringsAsFactors = FALSE
+)
+
+# Creating a population lookup table using the provided population figures.
+# (Values are full numbers, not in millions)
+population_data <- data.frame(
+  location = c("Eastern Cape", "Western Cape", "Limpopo", "KZN", "Mpumalanga", "Northern Cape", "North West", "Gauteng", "Free State"),
+  population = c(7226000, 7433000, 5405000, 12420000, 5142000, 1356000, 7422000, 15100000, 2962000),
+  stringsAsFactors = FALSE
+)
+
+
+
+coverage_table <- comparison_data %>%
+  mutate(
+    percent_covered = round((filtered_news_murders / saps_murders) * 100, 1)
+  ) %>%
+  select(Province = location,
+         `SAPS Murders` = saps_murders,
+         `Filtered News Murders` = filtered_news_murders,
+         `% Covered by Filtered News` = percent_covered)
+
+
+kable(coverage_table,
+      caption = "Percentage of SAPS-Recorded Murders Covered in Filtered News Reports (Jan–Mar 2023)",
+      align = "c") %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"))
+
+
+```
+
+21.3 – Murder Data by Province/Location
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+
+# Merging the murder counts dataset with the population data by the common 'location' column
+merged_data <- merge(merged_data, population_data, by = "location")
+
+# Calculating homicide rates per 100,000 people for each data source
+merged_data$saps_rate <- merged_data$saps_homicides / merged_data$population * 100000
+merged_data$total_news_rate <- merged_data$total_news_homicides / merged_data$population * 100000
+merged_data$filtered_news_rate <- merged_data$filtered_news_homicides / merged_data$population * 100000
+
+# Preparing the table data by selecting specific columns and renaming them for clarity
+table_data <- merged_data[, c("location", "population", "saps_homicides", "total_news_homicides",
+                              "filtered_news_homicides", "saps_rate", "total_news_rate", "filtered_news_rate")]
+
+colnames(table_data) <- c("Province", "Population", "SAPS Homicides", "Total News Homicides",
+                          "Filtered News Homicides", "SAPS Rate (per 100k)", "News Rate (per 100k)",
+                          "Filtered News Rate (per 100k)")
+
+# Creating an interactive datatable for the homicide data with formatted numeric columns.
+datatable(
+  table_data,
+  options = list(pageLength = 5),
+  caption = tags$caption(
+    style = 'caption-side: top; text-align: left;',
+    'Homicide Data by Province'
+  )
+) %>%
+  formatRound(columns = c('SAPS Rate (per 100k)', 'News Rate (per 100k)', 'Filtered News Rate (per 100k)'), digits = 2)
+
+table_data <- merged_data[, c("location", "population", "saps_homicides", "total_news_homicides",
+                              "filtered_news_homicides", "saps_rate", "total_news_rate", "filtered_news_rate")]
+
+colnames(table_data) <- c("Province", "Population", "SAPS Homicides", "Total News Homicides",
+                          "Filtered News Homicides", "SAPS Rate (per 100k)", "News Rate (per 100k)",
+                          "Filtered News Rate (per 100k)")
+
+
+
+rates_long <- pivot_longer(table_data,
+                           cols = c("SAPS Rate (per 100k)", "News Rate (per 100k)", "Filtered News Rate (per 100k)"),
+                           names_to = "Data_Source",
+                           values_to = "Rate")
+
+```
+
+
+21.4 - Figure 14: Comparison of Murder Rates per 100,000 Population Across South African Provinces, Based on SAPS Crime Statistics, Total News-Reported Murders, and Filtered News-Reported Murders (January–March 2023)
+
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Create a bar plot for rates per 100k by Province
+# Creating a bar plot to visually compare murder counts by location across different data sources.
+# Bar plot for rates per 100k, ordered alphabetically
+ggplot(rates_long, aes(x = reorder(Province, Province), y = Rate, fill = Data_Source)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  geom_text(aes(label = round(Rate, 1)),
+            position = position_dodge(width = 0.9),
+            vjust = -0.5,
+            size = 2,
+            color = "black") +
+  labs(title = "Figure 14: Comparison of homicide rates per 100,000 population across South African provinces,\nbased on SAPS crime statistics, total news-reported murders, and filtered news-reported murders (Jan–Mar 2023)",
+       x = "Province",
+       y = "Rate (per 100k)",
+       caption = "Source: Inonge L - News Database & SAPS Crime Stats (Jan-Mar 2023)",
+       fill = "Data Source") +
+  scale_fill_viridis_d(option = "E") +
+  theme_minimal() +
+  theme(panel.grid = element_blank(),
+        plot.title = element_text(size = 11, lineheight = 1.2, hjust = 1),
+        plot.title.position = "plot",
+        axis.title.x = element_text(size = 10),
+        axis.title.y = element_text(size = 10),
+        axis.text.x = element_text(angle = 45, hjust = 1, size = 10),
+        axis.text.y = element_text(size = 8),
+        plot.margin = margin(t = 20, r = 20, b = 20, l = 20))
+
+
+# Rounding the rate columns to 2 decimal places for a cleaner display
+table_data$`SAPS Rate (per 100k)` <- round(table_data$`SAPS Rate (per 100k)`, 2)
+table_data$`News Rate (per 100k)` <- round(table_data$`News Rate (per 100k)`, 2)
+table_data$`Filtered News Rate (per 100k)` <- round(table_data$`Filtered News Rate (per 100k)`, 2)
+
+# Creating a publication-quality LaTeX table with booktabs styling for the homicide data
+kable(table_data, format = "latex", booktabs = TRUE, caption = "Homicide Data by Province") %>%
+  kable_styling(latex_options = c("striped", "hold_position", "scale_down"))
+
+# Opening a viewer to inspect the table data in RStudio
+view(table_data)
+
+# Creating a data frame with homicide and population data to be used for further analysis and visualization
+data <- data.frame(
+  Province = c("Eastern Cape", "Free State", "Gauteng", "KZN", "Limpopo", "Mpumalanga", "North West", "Northern Cape", "Western Cape"),
+  Population = c(7226000, 2962000, 15100000, 12420000, 5405000, 5142000, 7422000, 1356000, 7433000),
+  SAPS_Homicides = c(1112, 218, 1556, 1589, 249, 339, 269, 85, 872),
+  Total_News_Homicides = c(141, 4, 75, 168, 17, 19, 18, 3, 98),
+  Filtered_News_Homicides = c(167, 2, 70, 235, 8, 28, 4, 1, 57),
+  SAPS_Rate = c(15.39, 7.36, 10.30, 12.79, 4.61, 6.59, 3.62, 6.27, 11.73),
+  News_Rate = c(1.95, 0.14, 0.50, 1.35, 0.31, 0.37, 0.24, 0.22, 1.32),
+  Filtered_News_Rate = c(2.31, 0.07, 0.46, 1.89, 0.15, 0.54, 0.05, 0.07, 0.77),
+  stringsAsFactors = FALSE
+)
+
+```
+
+
+
+21.5 – Figure 15: Comparison and Correlation Matrix of Murder Rates by Province
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+### Correlation Statistics
+
+# Calculating the correlation matrix for the homicide rate columns
+cor_matrix <- cor(data[, c("SAPS_Rate", "News_Rate", "Filtered_News_Rate")])
+print("Correlation Matrix:")
+print(cor_matrix)
+
+# Removing underscores from the row and column names to improve readability in the plot
+colnames(cor_matrix) <- gsub("_", " ", colnames(cor_matrix))
+rownames(cor_matrix) <- gsub("_", " ", rownames(cor_matrix))
+
+# Visualizing the correlation matrix using the corrplot package.
+# I used a color-based method for a  visual representation, 
+# displaying only the upper triangle of the matrix with smaller text labels for clarity.
+corrplot(cor_matrix, 
+         method = "color",        
+         type = "upper",           
+         addCoef.col = "white",    
+         tl.col = "black",        
+         tl.srt = 45,              
+         tl.cex = 0.8,             
+         number.cex = 0.7,         
+         title = "Figure 15: Comparison and Correlation Matrix of Murder Rates by Province", 
+         mar = c(0,0,1,0))         
+
+
+# Linear regression to model the relationship between SAPS homicides and total news homicides
+model <- lm(total_news_homicides ~ saps_homicides, data = merged_data)
+model_summary <- summary(model)
+print(model_summary)
+
+```
+
+
+
+------------------------------------------------------------------------------
+
+### 22. What are the significant predictors of high media coverage in homicide cases, and how do factors such as gender, race, murder mode, and location type contribute to the likelihood of a case receiving extensive media attention?
+#### The purpose of this analysis is to identify and quantify the impact of multiple factors on the likelihood of a homicide case receiving high media coverage.
+
+22.1.  Prepare Data and Fit Base Logistic Model
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+##Base Logistic Model
+news_data_pred_unique <- news_data %>%
+  mutate(high_coverage = if_else(media_count > median(media_count, na.rm = TRUE), 1, 0)) %>%
+  group_by(victim_id) %>%
+  slice(1) %>%  # Keep the first occurrence of each victim_id
+  ungroup()
+
+# Logistic Regression Model
+logistic_model <- glm(high_coverage ~ gender + race + murder_mode + location_type, 
+                      data = news_data_pred_unique, family = binomial(link = "logit"))
+
+# View summary of the logistic regression model
+summary(logistic_model)
+```
+
+
+22.2. Logistic Regression results for high media coverage (discussed under predictive analyses section)
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+tidy_model <- tidy(logistic_model, exponentiate = TRUE, conf.int = TRUE)
+
+# Print the tidied model output in a more readable format
+kable(tidy_model, caption = "Logistic Regression Results for High Media Coverage Prediction", 
+      align = 'c') %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"))
+```
+
+
+
+22.3 – Diagnostics: VIF, Cook’s Distance, and Filtering Influential Points
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+##Model with Interactions
+
+news_data_pred_unique <- news_data_pred_unique %>%
+  filter(complete.cases(.))
+
+table(news_data_pred_unique$high_coverage)
+
+news_data_pred_unique <- news_data_pred_unique %>%
+  mutate(high_coverage = if_else(high_coverage == 1, 1, 0))
+
+news_data_pred_unique <- news_data_pred_unique %>%
+  mutate(
+    gender = as.factor(gender),
+    race = as.factor(race),
+    murder_mode = as.factor(murder_mode),
+    location_type = as.factor(location_type)
+  )
+
+news_data_pred_unique <- news_data_pred_unique %>%
+  filter(gender %in% levels(gender)) %>%
+  filter(race %in% levels(race)) %>%
+  filter(murder_mode %in% levels(murder_mode)) %>%
+  filter(location_type %in% levels(location_type))
+
+logistic_model <- glm(
+  high_coverage ~ gender + race + murder_mode + location_type, 
+  data = news_data_pred_unique, 
+  family = binomial(link = "logit")
+)
+
+model_summary <- summary(logistic_model)
+print(model_summary)
+
+vif_values <- vif(logistic_model)
+print("Variance Inflation Factors (VIF):")
+print(vif_values)
+
+# Cook's Distance
+cooksd <- cooks.distance(logistic_model)
+plot(cooksd, pch = "*", main = "Cook's Distance", col = "red")
+abline(h = 4 / nrow(news_data_pred_unique), col = "blue")
+
+leverage <- hatvalues(logistic_model)
+plot(leverage, pch = "*", main = "Leverage Values", col = "green")
+abline(h = 2 * mean(leverage), col = "blue")
+
+std_res <- rstandard(logistic_model)
+plot(std_res, pch = "*", main = "Standardized Residuals", col = "purple")
+abline(h = c(-3, 3), col = "red")
+
+# Cook's Distance threshold
+cooks_threshold <- 4 / nrow(news_data_pred_unique)
+influential_points <- which(cooksd > cooks_threshold)
+print("Influential Points (Cook's Distance):")
+print(influential_points)
+```
+
+
+22.4 – Refitting Logistic Model Excluding Influential Points
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Filter out influential points
+filtered_data <- news_data_pred_unique[-influential_points, ]
+
+filtered_model <- glm(
+  high_coverage ~ gender + race + murder_mode + location_type, 
+  data = filtered_data, 
+  family = binomial(link = "logit")
+)
+
+# updated model summary
+filtered_model_summary <- summary(filtered_model)
+print("Original Model Summary:")
+print(model_summary)
+print("Filtered Model Summary:")
+print(filtered_model_summary)
+
+tidy_model <- broom::tidy(filtered_model, exponentiate = TRUE, conf.int = TRUE)
+
+#  tidy model output
+kable(tidy_model, 
+      caption = "Logistic Regression Results After Filtering Influential Points",
+      align = 'c') %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"))
+
+```
+
+
+------------------------------------------------------------------------------
+
+
+
+
+### 23. In this analysis, a multiple linear regression model with interaction terms is used to predict the time to report a homicide based on variables such as age, murder mode, and gender. The inclusion of the interaction term between age and murder mode allows for the examination of how these factors jointly influence reporting times. The model is assessed using model diagnostics, including tests for multicollinearity, residual analysis, and the identification of influential points (outliers) through Cook’s Distance. Boxplots are also used to detect outliers in variables such as age. These steps ensure the validity of the model and highlight the relationship between predictor variables and the outcome variable, providing insights into the factors that may influence homicide reporting delays. This analysis is impprtant for understanding the dynamics of crime reporting and can inform policy and practices in law enforcement and media reporting.
+
+23.1 – Prepare Data and Calculate Time to Report
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Multiple linear regression model to predict 'time_to_report' based on multiple variables
+
+news_unique_data <- news_unique_data %>%
+  mutate(
+    date_of_incident = as.numeric(date_of_incident)  # Convert to numeric if it's character
+  )
+
+# Converting the numeric 'date_of_incident' to Date format
+news_unique_data <- news_unique_data %>%
+  mutate(
+    date_of_incident = as.Date(date_of_incident, origin = "1899-12-30")  # Convert using Excel's origin
+  )
+
+str(news_unique_data$date_of_incident)
+head(news_unique_data$date_of_incident)
+
+news_unique_data <- news_unique_data %>%
+  mutate(
+    # CalculatING time difference in days
+    time_to_report = as.numeric(difftime(date_of_report, date_of_incident, units = "days"))
+  )
+
+
+news_unique_data_clean <- news_unique_data %>%
+  filter(!is.na(time_to_report))  # Removing rows where 'time_to_report' is NA
+
+# Convert 'age', 'gender', and 'murder_mode' to appropriate data types
+news_unique_data_clean <- news_unique_data_clean %>%
+  mutate(
+    age = as.numeric(ifelse(age == "unspecified", NA, age)),
+    gender = factor(gender),
+    murder_mode = factor(murder_mode)
+  )
+
+# Checking the data structure again
+str(news_unique_data_clean)
+```
+
+23.2 - Fit Multiple Linear Regression Model
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Running the multiple linear regression model to predict 'time_to_report'
+model_multiple <- lm(time_to_report ~ age + gender + murder_mode, data = news_unique_data_clean)
+
+summary(model_multiple)
+```
+
+
+
+23.3 – Residual Diagnostics: Residual vs. Fitted and Q-Q Plots
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Residuals vs Fitted Values Plot to check for Homoscedasticity
+residuals_plot <- ggplot(data = as.data.frame(model_multiple$residuals), 
+                         aes(x = model_multiple$fitted.values, y = model_multiple$residuals)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "loess", se = FALSE, color = "red") +
+  labs(title = "Residuals vs Fitted Values",
+       x = "Fitted Values",
+       y = "Residuals") +
+  theme_minimal()
+
+# Q-Q Plot for Residuals Normality Check
+qq_plot <- ggplot(as.data.frame(qqnorm(model_multiple$residuals)), 
+                  aes(sample = model_multiple$residuals)) +
+  geom_qq() +
+  geom_qq_line() +
+  labs(title = "Q-Q Plot for Residuals",
+       x = "Theoretical Quantiles",
+       y = "Sample Quantiles") +
+  theme_minimal()
+
+# Combining both plots into one view
+grid.arrange(residuals_plot, qq_plot, ncol = 2)
+
+```
+
+23.4 - Figure 22: Time to Report and Race
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+#Boxplot for the relationship between 'time_to_report' and 'race'
+ggplot(news_unique_data_clean, aes(x = race, y = time_to_report, fill = race)) +
+  geom_boxplot() +
+  labs(title = "Figure 22: Time to Report by Race",
+       x = "Race",
+       y = "Time to Report (Days)") +
+  scale_fill_viridis_d(option = "E") +  
+  theme_minimal() +
+  theme(
+    plot.title = element_text(size = 12, hjust = 0.5),
+    axis.title.x = element_text(size = 12),
+    axis.title.y = element_text(size = 12),
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 12),
+    axis.text.y = element_text(size = 12),
+    legend.position = "none",
+    panel.grid = element_blank()  
+  )
+```
+
+
+23.5. - Figure 23: Time to Report and Age
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Scatter Plot for the relationship between 'time_to_report' and 'age'
+ggplot(news_unique_data_clean, aes(x = age, y = time_to_report)) +
+  geom_point(alpha = 0.7) +
+  geom_smooth(method = "lm", color = "red") +
+  labs(title = "Figure 23: Time to Report vs Age",
+       x = "Age",
+       y = "Time to Report (Days)") +
+  theme_minimal() +
+  theme(
+    panel.grid = element_blank(),            # Remove grid lines
+    plot.title = element_text(size = 12, hjust = 0.5),
+    axis.title.x = element_text(size = 12),
+    axis.title.y = element_text(size = 12),
+    axis.text.x = element_text(size = 10),
+    axis.text.y = element_text(size = 10)
+  )
+
+```
+
+23.6. - Figure 24: Time to Report by Gender
+
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Boxplot for the relationship between 'time_to_report' and 'gender'
+ggplot(news_unique_data_clean, aes(x = gender, y = time_to_report, fill = gender)) +
+  geom_boxplot(color = "black") +
+  labs(title = "Figure 24: Time to Report by Gender",
+       x = "Gender",
+       y = "Time to Report (Days)") +
+  scale_fill_viridis_d(option = "E") +
+  theme_minimal() +
+  theme(
+    panel.grid = element_blank(),           # Remove grid lines
+    plot.title = element_text(size = 12, hjust = 0.5),
+    axis.title.x = element_text(size = 11),
+    axis.title.y = element_text(size = 11),
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 12),
+    axis.text.y = element_text(size = 10),
+    legend.position = "none"
+  )
+```
+
+23.7. - Figure 25: Time to report and Murder mode
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+
+# Boxplot for the relationship between 'time_to_report' and 'murder_mode'
+ggplot(news_unique_data_clean, aes(x = murder_mode, y = time_to_report, fill = murder_mode)) +
+  geom_boxplot(color = "black") +
+  labs(title = "Figure 25: Time to Report by Murder Mode",
+       x = "Murder Mode",
+       y = "Time to Report (Days)") +
+  scale_fill_viridis_d(option = "E") +
+  theme_minimal() +
+  theme(
+    panel.grid = element_blank(),         
+    plot.title = element_text(size = 14, hjust = 0.5),
+    axis.title.x = element_text(size = 11),
+    axis.title.y = element_text(size = 11),
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 11),
+    axis.text.y = element_text(size = 10),
+    legend.position = "none"
+  )
+```
+
+
+
+23.8 – Figure 26: Model Diagnostics
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+# Coefficients Plot for the Multiple Linear Regression Model
+coef_summary <- summary(model_multiple)$coefficients
+coef_data <- as.data.frame(coef_summary)
+coef_data$Variable <- rownames(coef_data)
+
+
+coef_summary <- summary(model_multiple)$coefficients
+kable(coef_summary, caption = "Coefficients Summary of the Multiple Linear Regression Model", align = 'c') %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"))
+
+
+
+stargazer(model, model_multiple, type = "text", 
+          title = "Regression Analysis Summary",
+          align = TRUE,
+          model.names = TRUE,
+          dep.var.labels.include = FALSE,
+          column.labels = c("Single Linear Regression", "Multiple Linear Regression"),
+          covariate.labels = c("SAPS Homicides", "Age", "Gender", "Murder Mode"),
+          omit.stat = c("LL", "ser", "f"), 
+          digits = 3,
+          single.row = TRUE,
+          intercept.bottom = FALSE)  
+
+
+
+# Diagnostics: Residuals Plot for Multiple Linear Regression
+plot(model_multiple$residuals)
+
+# Q-Q plot to check normality of residuals
+qqnorm(model_multiple$residuals)
+qqline(model_multiple$residuals)
+
+
+# Plotting residuals to check for patterns (homoscedasticity)
+residuals_plot <- ggplot(data = as.data.frame(model_multiple$residuals), aes(x = model_multiple$residuals)) +
+  geom_histogram(bins = 30, fill = "blue", alpha = 0.7) +
+  labs(title = "Residuals Distribution", x = "Residuals", y = "Frequency") +
+  theme_minimal()
+
+# Q-Q plot for checking normality of residuals
+qq_plot <- ggplot(data = as.data.frame(qqnorm(model_multiple$residuals)), aes(sample = model_multiple$residuals)) +
+  geom_qq() +
+  geom_qq_line() +
+  labs(title = "Q-Q Plot for Residuals Normality Check") +
+  theme_minimal()
+
+
+
+residuals_plot <- ggplot(data = as.data.frame(model_multiple$residuals), aes(x = model_multiple$fitted.values, y = model_multiple$residuals)) +
+  geom_point(alpha=0.5) +
+  geom_smooth(method = "loess", se = FALSE, color = "red") +
+  labs(title = "Residuals vs Fitted Values",
+       x = "Fitted Values",
+       y = "Residuals") +
+  theme_minimal()
+
+# Q-Q plot for normality check of residuals
+qq_plot <- ggplot(as.data.frame(qqnorm(model_multiple$residuals)), aes(sample = model_multiple$residuals)) +
+  geom_qq() +
+  geom_qq_line() +
+  labs(title = "Figure 26: Model Diagnostics",
+       x = "Theoretical Quantiles",
+       y = "Sample Quantiles") +
+  theme_minimal()
+
+
+# Combining
+grid.arrange(residuals_plot, qq_plot, ncol = 2)
+
+
+
+# Checking multicollinearity (VIF) for the regression models
+vif(model_multiple)  # VIF for multiple regression model
+
+# Check residual plots for the linear model
+par(mfrow = c(2, 2))
+plot(model_multiple)
+
+# Checking if residuals are normally distributed using Q-Q plot
+qqnorm(model_multiple$residuals)
+qqline(model_multiple$residuals)
+
+# Checking for influential points (e.g., Cook's Distance)
+cooks_distance <- cooks.distance(model_multiple)
+influential_points <- which(cooks_distance > 4 / length(news_unique_data_clean$time_to_report))
+influential_points  # Print influential points
+
+
+
+
+# Identifying outliers using boxplots for numerical columns like 'age', 'time_to_report'
+# Boxplot for 'age'
+ggplot(news_unique_data_clean, aes(x = "", y = age)) +
+  geom_boxplot() +
+  labs(title = "Boxplot of Age to Detect Outliers", y = "Age")
+
+
+# Checking for multicollinearity using Variance Inflation Factor (VIF)
+# A VIF value greater than 5-10 suggests high multicollinearity, which should be addressed
+
+# Checking the residuals of the linear regression model for normality
+par(mfrow = c(2, 2))  # Set up the plot layout for 4 plots
+plot(model_multiple)
+
+
+# Q-Q plot to check normality of residuals
+qqnorm(model_multiple$residuals)
+qqline(model_multiple$residuals)
+
+# Scale-Location plot (check for heteroscedasticity)
+plot(model_multiple, which = 3)
+
+# Cook's Distance to identify influential points (outliers with a large impact on the model)
+cooks_distance <- cooks.distance(model_multiple)
+influential_points <- which(cooks_distance > 4 / length(news_unique_data_clean$time_to_report))
+influential_points  # Identifying influential data points
+```
+
+
+

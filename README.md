@@ -22,7 +22,13 @@ News coverage does not mirror reality. Some groups of victims are clearly over-r
 
 ## Code and data
 
-The analysis code and data sets were prepared for examiners and are not public. They are available on request.
+- `analysis.Rmd` is the full R Markdown analysis (sections 1 to 23: descriptive statistics, chi-square tests, media-attention analysis, time lag, text mining, the SAPS comparison and regression models).
+- The data sets are **not** included, because the news database contains details about real victims. The code expects three Excel files in the same folder:
+  - `news_database.xlsx` - one row per news report
+  - `news_database_unique_incidents.xlsx` - one row per murder incident
+  - `SAPS_statistics.xlsx` - SAPS murder counts by province (Jan-Mar 2023)
+
+The data are available to examiners and researchers on request.
 
 **Tools:** R (dplyr, ggplot2, readxl, tidytext), statistical testing, regression, text mining.
 
